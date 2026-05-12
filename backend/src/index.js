@@ -1,6 +1,8 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
 
 // Import models before connecting to DB so associations are set up
 import "./model/User.js";
@@ -18,6 +20,9 @@ import adminRoute from "./route/adminRoute.js";
 dotenv.config();
 connectDB();
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -25,15 +30,24 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 
-// Routes
+// API Routes
 app.use("/api/auth", authRoute);
 app.use("/api/products", productRoute);
 app.use("/api/orders", orderRoute);
 app.use("/api/admin", adminRoute);
 
 // Health check
-app.get("/", (req, res) => {
-  res.json({ message: "E-commerce API is running" });
+app.get("/api/health", (req, res) => {
+  res.json({ message: "E-commerce API is running", status: "ok" });
+});
+
+// Serve frontend static files in production
+const frontendBuild = path.join(__dirname, "../../frontend/dist");
+app.use(express.static(frontendBuild));
+
+// All non-API routes → serve React app (handles client-side routing)
+app.get(/^(?!\/api).*/, (req, res) => {
+  res.sendFile(path.join(frontendBuild, "index.html"));
 });
 
 // Error handling middleware

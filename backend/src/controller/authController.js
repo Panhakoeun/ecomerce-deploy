@@ -1,13 +1,16 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../model/User.js";
-
 export const register = async (req, res) => {
   try {
+    // Ensure JWT_SECRET is defined
+    const jwtSecret = process.env.JWT_SECRET || "your-secret-key";
+
     const { name, email, password } = req.body;
+    const normalizedEmail = email.toLowerCase().trim();
 
     // Check if user already exists
-    const existingUser = await User.findOne({ where: { email } });
+    const existingUser = await User.findOne({ where: { email: normalizedEmail } });
     if (existingUser) {
       return res.status(400).json({ message: "User already exists" });
     }
@@ -18,7 +21,7 @@ export const register = async (req, res) => {
 
     const user = await User.create({
       name,
-      email,
+      email: normalizedEmail,
       password: hashedPassword,
       role: "user",
     });
@@ -26,7 +29,7 @@ export const register = async (req, res) => {
     // Generate token
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET || "your-secret-key",
+      jwtSecret,
       { expiresIn: "7d" },
     );
 
@@ -47,24 +50,19 @@ export const register = async (req, res) => {
 
 export const login = async (req, res) => {
   try {
+    // Ensure JWT_SECRET is defined
+    const jwtSecret = process.env.JWT_SECRET || "your-secret-key";
+
     const { email, password } = req.body;
-
-    // Find user
-    const user = await User.findOne({ where: { email } });
-    if (!user) {
+    const user = await User.findOne({ where: { email: email.toLowerCase().trim() } }); // Find user
+    if (!user) return res.status(400).json({ message: "Invalid credentials" });
+    const isMatch = await bcrypt.compare(password, user.password); // Check password directly with bcrypt
+    if (!isMatch)
       return res.status(400).json({ message: "Invalid credentials" });
-    }
-
-    // Check password directly with bcrypt
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(400).json({ message: "Invalid credentials" });
-    }
-
     // Generate token
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET || "your-secret-key",
+      jwtSecret,
       { expiresIn: "7d" },
     );
 

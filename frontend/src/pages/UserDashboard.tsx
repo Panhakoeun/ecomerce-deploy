@@ -20,6 +20,7 @@ interface CartItem {
 
 interface OrderProduct {
   name: string;
+  image: string;
   price: number | string;
   OrderItem?: { quantity: number; price: number | string };
 }
@@ -41,6 +42,7 @@ export default function UserDashboard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [showCart, setShowCart] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [shippingAddress, setShippingAddress] = useState({
@@ -80,9 +82,17 @@ export default function UserDashboard() {
   }, [activeTab, fetchOrders]);
 
   const addToCart = (product: Product) => {
+    if (product.stock <= 0) return;
+
     setCart((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
-      if (existing) return prev.map((i) => i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i);
+      if (existing) {
+        return prev.map((i) =>
+          i.product.id === product.id
+            ? { ...i, quantity: Math.min(product.stock, i.quantity + 1) }
+            : i,
+        );
+      }
       return [...prev, { product, quantity: 1 }];
     });
   };
@@ -90,7 +100,13 @@ export default function UserDashboard() {
   const removeFromCart = (productId: string) => setCart((c) => c.filter((i) => i.product.id !== productId));
 
   const updateQuantity = (productId: string, delta: number) =>
-    setCart((c) => c.map((i) => i.product.id === productId ? { ...i, quantity: Math.max(1, i.quantity + delta) } : i));
+    setCart((c) =>
+      c.map((i) =>
+        i.product.id === productId
+          ? { ...i, quantity: Math.min(i.product.stock, Math.max(1, i.quantity + delta)) }
+          : i,
+      ),
+    );
 
   const placeOrder = async () => {
     if (cart.length === 0) { alert("Your cart is empty"); return; }
@@ -122,27 +138,31 @@ export default function UserDashboard() {
     : s === "processing" ? "bg-blue-100 text-blue-800"
     : "bg-yellow-100 text-yellow-800";
 
+  const openImagePreview = (src: string, name: string) => {
+    if (src) setPreviewImage({ src, name });
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="app-shell">
       {/* Navbar */}
-      <nav className="bg-white shadow-md sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <nav className="app-topbar">
+        <div className="app-container">
           <div className="flex justify-between items-center h-16">
-            <h1 className="text-2xl font-bold text-gray-800">🛍️ Shop</h1>
+            <h1 className="text-2xl font-bold text-slate-900">Shop</h1>
             <div className="flex items-center gap-3">
               <span className="text-gray-600 hidden sm:inline text-sm">Hi, {user?.name}</span>
               <button
                 onClick={() => { setShowCart(true); }}
-                className="relative bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition text-sm"
+                className="relative primary-action px-4 py-2 text-sm"
               >
-                🛒 Cart
+                Cart
                 {cartCount > 0 && (
                   <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">
                     {cartCount}
                   </span>
                 )}
               </button>
-              <button onClick={logout} className="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition text-sm">
+              <button onClick={logout} className="danger-action px-4 py-2 text-sm">
                 Logout
               </button>
             </div>
@@ -150,15 +170,15 @@ export default function UserDashboard() {
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="app-container py-8">
         {/* Tabs */}
         <div className="flex gap-2 mb-8">
-          {[{ key: "shop", label: "🛒 Shop" }, { key: "orders", label: "📋 My Orders" }].map((t) => (
+          {[{ key: "shop", label: "Shop" }, { key: "orders", label: "My Orders" }].map((t) => (
             <button
               key={t.key}
               onClick={() => setActiveTab(t.key as "shop" | "orders")}
-              className={`px-6 py-3 rounded-lg font-medium transition ${
-                activeTab === t.key ? "bg-blue-600 text-white shadow-md" : "bg-white text-gray-600 hover:bg-gray-100 shadow-sm"
+              className={`soft-button px-6 py-3 font-semibold ${
+                activeTab === t.key ? "soft-button-active" : ""
               }`}
             >
               {t.label}
@@ -182,22 +202,23 @@ export default function UserDashboard() {
                 {products.map((product) => {
                   const inCart = cart.find((i) => i.product.id === product.id);
                   return (
-                    <div key={product.id} className="bg-white rounded-xl shadow-md overflow-hidden hover:shadow-lg transition flex flex-col">
+                    <div key={product.id} className="surface overflow-hidden hover:shadow-md transition flex flex-col">
                       {product.image ? (
                         <img
                           src={product.image}
                           alt={product.name}
-                          className="w-full h-48 object-cover"
+                          className="w-full h-48 object-cover cursor-pointer"
+                          onClick={() => openImagePreview(product.image, product.name)}
                           onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                         />
                       ) : (
                         <div className="w-full h-48 bg-gray-100 flex items-center justify-center text-4xl">📦</div>
                       )}
                       <div className="p-5 flex flex-col flex-1">
-                        <h3 className="text-lg font-bold text-gray-800 mb-1">{product.name}</h3>
-                        <p className="text-gray-500 text-sm mb-3 line-clamp-2 flex-1">{product.description}</p>
+                        <h3 className="text-lg font-bold text-slate-900 mb-1">{product.name}</h3>
+                        <p className="text-slate-500 text-sm mb-3 line-clamp-2 flex-1">{product.description}</p>
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-xl font-bold text-green-600">${Number(product.price).toFixed(2)}</span>
+                          <span className="text-xl font-bold text-emerald-600">${Number(product.price).toFixed(2)}</span>
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                             product.stock > 10 ? "bg-green-100 text-green-800"
                             : product.stock > 0 ? "bg-yellow-100 text-yellow-800"
@@ -217,8 +238,8 @@ export default function UserDashboard() {
                           <button
                             onClick={() => addToCart(product)}
                             disabled={product.stock === 0}
-                            className={`w-full py-2 rounded-lg font-medium transition ${
-                              product.stock === 0 ? "bg-gray-200 text-gray-400 cursor-not-allowed" : "bg-blue-600 text-white hover:bg-blue-700"
+                            className={`w-full py-2 rounded-lg font-semibold transition ${
+                              product.stock === 0 ? "bg-slate-200 text-slate-400 cursor-not-allowed" : "primary-action"
                             }`}
                           >
                             {product.stock === 0 ? "Out of Stock" : "Add to Cart"}
@@ -243,14 +264,14 @@ export default function UserDashboard() {
             ) : orders.length === 0 ? (
               <div className="text-center py-16">
                 <p className="text-gray-500 text-lg mb-4">You haven't placed any orders yet.</p>
-                <button onClick={() => setActiveTab("shop")} className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition">
+                <button onClick={() => setActiveTab("shop")} className="primary-action px-6 py-3">
                   Start Shopping
                 </button>
               </div>
             ) : (
               <div className="space-y-4">
                 {orders.map((order) => (
-                  <div key={order.id} className="bg-white rounded-xl shadow-md p-6">
+                  <div key={order.id} className="surface p-6">
                     <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
                       <div>
                         <span className="font-mono text-sm text-gray-500">Order #{order.id.slice(-8).toUpperCase()}</span>
@@ -267,9 +288,27 @@ export default function UserDashboard() {
                       <p className="text-sm font-medium text-gray-600 mb-2">Items:</p>
                       <div className="space-y-1">
                         {order.products?.map((p, i) => (
-                          <div key={i} className="flex justify-between text-sm text-gray-700">
-                            <span>{p.name} × {p.OrderItem?.quantity ?? 1}</span>
-                            <span>${(Number(p.OrderItem?.price ?? p.price) * (p.OrderItem?.quantity ?? 1)).toFixed(2)}</span>
+                          <div key={i} className="flex items-center justify-between gap-3 text-sm text-gray-700">
+                            <div className="flex items-center gap-3 min-w-0">
+                              {p.image ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openImagePreview(p.image, p.name)}
+                                  className="w-14 h-14 rounded-lg overflow-hidden bg-gray-100 border border-gray-200 shrink-0"
+                                >
+                                  <img
+                                    src={p.image}
+                                    alt={p.name}
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = "none"; }}
+                                  />
+                                </button>
+                              ) : (
+                                <div className="w-14 h-14 rounded-lg bg-gray-100 border border-gray-200 shrink-0" />
+                              )}
+                              <span className="truncate">{p.name} × {p.OrderItem?.quantity ?? 1}</span>
+                            </div>
+                            <span className="shrink-0">${(Number(p.OrderItem?.price ?? p.price) * (p.OrderItem?.quantity ?? 1)).toFixed(2)}</span>
                           </div>
                         ))}
                       </div>
@@ -288,10 +327,10 @@ export default function UserDashboard() {
       {/* Cart Drawer */}
       {showCart && (
         <div className="fixed inset-0 z-50 flex">
-          <div className="flex-1 bg-black bg-opacity-50" onClick={() => setShowCart(false)} />
-          <div className="w-full max-w-md bg-white h-full overflow-y-auto shadow-2xl flex flex-col">
+          <div className="flex-1 bg-transparent" onClick={() => setShowCart(false)} />
+          <div className="w-full max-w-md bg-white h-full overflow-y-auto shadow-2xl flex flex-col border-l border-slate-200">
             <div className="p-6 border-b flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-gray-800">🛒 Cart ({cartCount})</h2>
+              <h2 className="text-2xl font-bold text-slate-900">Cart ({cartCount})</h2>
               <button onClick={() => setShowCart(false)} className="text-gray-400 hover:text-gray-600 text-3xl leading-none">×</button>
             </div>
 
@@ -308,6 +347,22 @@ export default function UserDashboard() {
                   <div className="space-y-4 mb-6">
                     {cart.map((item) => (
                       <div key={item.product.id} className="flex items-center gap-3 border-b pb-4">
+                        {item.product.image ? (
+                          <button
+                            type="button"
+                            onClick={() => openImagePreview(item.product.image, item.product.name)}
+                            className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 border border-gray-200 shrink-0"
+                          >
+                            <img
+                              src={item.product.image}
+                              alt={item.product.name}
+                              className="w-full h-full object-cover"
+                              onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = "none"; }}
+                            />
+                          </button>
+                        ) : (
+                          <div className="w-16 h-16 rounded-lg bg-gray-100 border border-gray-200 shrink-0" />
+                        )}
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-gray-800 truncate">{item.product.name}</p>
                           <p className="text-sm text-gray-500">${Number(item.product.price).toFixed(2)} each</p>
@@ -333,22 +388,22 @@ export default function UserDashboard() {
                     <div className="space-y-3">
                       <input type="text" placeholder="Street Address *" value={shippingAddress.street}
                         onChange={(e) => setShippingAddress({ ...shippingAddress, street: e.target.value })}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+                        className="field w-full px-4 py-2 text-sm" />
                       <div className="grid grid-cols-2 gap-3">
                         <input type="text" placeholder="City *" value={shippingAddress.city}
                           onChange={(e) => setShippingAddress({ ...shippingAddress, city: e.target.value })}
-                          className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+                          className="field px-4 py-2 text-sm" />
                         <input type="text" placeholder="State" value={shippingAddress.state}
                           onChange={(e) => setShippingAddress({ ...shippingAddress, state: e.target.value })}
-                          className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+                          className="field px-4 py-2 text-sm" />
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <input type="text" placeholder="ZIP Code" value={shippingAddress.zipCode}
                           onChange={(e) => setShippingAddress({ ...shippingAddress, zipCode: e.target.value })}
-                          className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+                          className="field px-4 py-2 text-sm" />
                         <input type="text" placeholder="Country *" value={shippingAddress.country}
                           onChange={(e) => setShippingAddress({ ...shippingAddress, country: e.target.value })}
-                          className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+                          className="field px-4 py-2 text-sm" />
                       </div>
                     </div>
                   </div>
@@ -358,6 +413,26 @@ export default function UserDashboard() {
                   </button>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-[60] bg-black bg-opacity-75 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl max-w-3xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b">
+              <h2 className="font-semibold text-gray-800 truncate pr-4">{previewImage.name}</h2>
+              <button onClick={() => setPreviewImage(null)} className="text-gray-400 hover:text-gray-600 text-3xl leading-none">×</button>
+            </div>
+            <div className="bg-gray-100">
+              <img src={previewImage.src} alt={previewImage.name} className="w-full max-h-[75vh] object-contain" />
             </div>
           </div>
         </div>

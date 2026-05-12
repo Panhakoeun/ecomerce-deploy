@@ -1,5 +1,7 @@
 import jwt from "jsonwebtoken";
 
+const getAllowedRoles = (roles) => (Array.isArray(roles) ? roles : [roles]);
+
 export const authMiddleware = (req, res, next) => {
     try {
         const authHeader = req.headers.authorization;
@@ -15,6 +17,16 @@ export const authMiddleware = (req, res, next) => {
     } catch (error) {
         return res.status(401).json({ message: 'Token is not valid' });
     }
+};
+
+export const authorize = (roles) => (req, res, next) => {
+    const allowedRoles = getAllowedRoles(roles);
+
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
+        return res.status(403).json({ message: 'Access denied.' });
+    }
+
+    next();
 };
 
 export const adminMiddleware = (req, res, next) => {

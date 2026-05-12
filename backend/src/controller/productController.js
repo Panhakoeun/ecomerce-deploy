@@ -4,16 +4,6 @@ import User from "../model/User.js";
 export const createProduct = async (req, res) => {
   try {
     const { name, description, price, stock, category, image } = req.body;
-
-    if (!name || !description || !price || !stock || !category) {
-      return res
-        .status(400)
-        .json({
-          message:
-            "Please provide all required fields: name, description, price, stock, category",
-        });
-    }
-
     const product = await Product.create({
       name,
       description,
@@ -58,6 +48,24 @@ export const getProducts = async (req, res) => {
   }
 };
 
+export const getMyProducts = async (req, res) => {
+  try {
+    const products = await Product.findAll({
+      where: { sellerId: req.user.id },
+      include: [
+        {
+          model: User,
+          as: "seller",
+          attributes: ["name", "email"],
+        },
+      ],
+    });
+    res.json(products);
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
 export const getProductById = async (req, res) => {
   try {
     const product = await Product.findByPk(req.params.id, {
@@ -86,8 +94,8 @@ export const updateProduct = async (req, res) => {
       return res.status(404).json({ message: "Product not found" });
     }
 
-    // Admin can update any product
-    if (req.user.role !== "admin") {
+    // Admin can update any product, seller can only update their own
+    if (req.user.role !== "admin" && product.sellerId !== req.user.id) {
       return res
         .status(403)
         .json({ message: "Not authorized to update this product" });
@@ -97,10 +105,10 @@ export const updateProduct = async (req, res) => {
 
     product.name = name || product.name;
     product.description = description || product.description;
-    product.price = price || product.price;
-    product.stock = stock || product.stock;
+    product.price = price !== undefined ? Number(price) : product.price;
+    product.stock = stock !== undefined ? Number(stock) : product.stock;
     product.category = category || product.category;
-    product.image = image || product.image;
+    product.image = image !== undefined ? image : product.image;
 
     await product.save();
 
@@ -121,8 +129,8 @@ export const deleteProduct = async (req, res) => {
       return res.status(404).json({ message: "Product not found" });
     }
 
-    // Admin can delete any product
-    if (req.user.role !== "admin") {
+    // Admin can delete any product, seller can only delete their own
+    if (req.user.role !== "admin" && product.sellerId !== req.user.id) {
       return res
         .status(403)
         .json({ message: "Not authorized to delete this product" });

@@ -12,7 +12,9 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
-    // Serve index.html for all routes so React Router handles them
-    historyApiFallback: true,
+  },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
   },
 });

@@ -210,18 +210,18 @@ export default function AdminDashboard() {
   ] as const;
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="app-shell">
       {/* Navbar */}
-      <nav className="bg-white shadow-md sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <nav className="app-topbar">
+        <div className="app-container">
           <div className="flex justify-between items-center h-16">
-            <h1 className="text-2xl font-bold text-gray-800">⚙️ Admin Dashboard</h1>
+            <h1 className="text-2xl font-bold text-slate-900">Admin Dashboard</h1>
             <div className="flex items-center gap-4">
               <span className="text-gray-600 hidden sm:inline">
                 <span className="bg-purple-100 text-purple-800 text-xs font-medium px-2 py-1 rounded-full mr-2">Admin</span>
                 {user?.name}
               </span>
-              <button onClick={logout} className="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition text-sm">
+              <button onClick={logout} className="danger-action px-4 py-2 text-sm">
                 Logout
               </button>
             </div>
@@ -229,15 +229,15 @@ export default function AdminDashboard() {
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="app-container py-8">
         {/* Tabs */}
         <div className="flex flex-wrap gap-2 mb-8">
           {tabs.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`px-6 py-3 rounded-lg font-medium transition ${
-                activeTab === tab.key ? "bg-blue-600 text-white shadow-md" : "bg-white text-gray-600 hover:bg-gray-100 shadow-sm"
+              className={`soft-button px-6 py-3 font-semibold ${
+                activeTab === tab.key ? "soft-button-active" : ""
               }`}
             >
               <span className="mr-2">{tab.icon}</span>{tab.label}
@@ -264,7 +264,7 @@ export default function AdminDashboard() {
                   { label: "Pending Orders", value: stats.pendingOrders, color: "yellow", icon: "⏳" },
                   { label: "Total Revenue", value: `$${Number(stats.totalRevenue).toFixed(2)}`, color: "emerald", icon: "💰" },
                 ].map((stat, idx) => (
-                  <div key={idx} className="bg-white rounded-xl shadow-md p-6 border-t-4 border-blue-500">
+                  <div key={idx} className="surface p-6 border-t-4 border-blue-500">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-2xl">{stat.icon}</span>
                     </div>
@@ -281,7 +281,7 @@ export default function AdminDashboard() {
 
         {/* Users Tab */}
         {!tabLoading && activeTab === "users" && (
-          <div className="bg-white rounded-xl shadow-md overflow-hidden">
+          <div className="surface overflow-hidden">
             <div className="px-6 py-4 border-b flex items-center justify-between">
               <h2 className="text-xl font-bold text-gray-800">User Management</h2>
               <span className="text-sm text-gray-500">{users.length} users</span>
@@ -339,11 +339,11 @@ export default function AdminDashboard() {
           <div>
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold text-gray-800">Product Management</h2>
-              <button onClick={openAddForm} className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition font-medium">
+              <button onClick={openAddForm} className="primary-action px-6 py-2">
                 + Add Product
               </button>
             </div>
-            <div className="bg-white rounded-xl shadow-md overflow-hidden">
+            <div className="surface overflow-hidden">
               {products.length === 0 ? (
                 <div className="text-center py-16 text-gray-500">No products yet. Add one!</div>
               ) : (
@@ -393,7 +393,7 @@ export default function AdminDashboard() {
 
         {/* Orders Tab */}
         {!tabLoading && activeTab === "orders" && (
-          <div className="bg-white rounded-xl shadow-md overflow-hidden">
+          <div className="surface overflow-hidden">
             <div className="px-6 py-4 border-b flex items-center justify-between">
               <h2 className="text-xl font-bold text-gray-800">Order Management</h2>
               <span className="text-sm text-gray-500">{orders.length} orders</span>
@@ -456,8 +456,8 @@ export default function AdminDashboard() {
 
       {/* Product Form Modal */}
       {showProductForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-transparent flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto border border-slate-200">
             <div className="p-6">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-2xl font-bold text-gray-800">{editingProduct ? "Edit Product" : "Add Product"}</h2>
@@ -475,7 +475,7 @@ export default function AdminDashboard() {
                       type={type}
                       value={(productForm as any)[key]}
                       onChange={(e) => setProductForm({ ...productForm, [key]: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="field w-full px-4 py-3"
                       required={required}
                       placeholder={placeholder}
                     />
@@ -486,7 +486,7 @@ export default function AdminDashboard() {
                   <textarea
                     value={productForm.description}
                     onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="field w-full px-4 py-3"
                     required rows={3}
                   />
                 </div>
@@ -497,7 +497,7 @@ export default function AdminDashboard() {
                       type="number" step="0.01" min="0"
                       value={productForm.price}
                       onChange={(e) => setProductForm({ ...productForm, price: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="field w-full px-4 py-3"
                       required
                     />
                   </div>
@@ -507,7 +507,7 @@ export default function AdminDashboard() {
                       type="number" min="0"
                       value={productForm.stock}
                       onChange={(e) => setProductForm({ ...productForm, stock: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="field w-full px-4 py-3"
                       required
                     />
                   </div>
@@ -516,7 +516,7 @@ export default function AdminDashboard() {
                   <button
                     type="submit"
                     disabled={formLoading}
-                    className="flex-1 bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition font-medium disabled:opacity-50"
+                    className="flex-1 primary-action py-3 disabled:opacity-50"
                   >
                     {formLoading ? "Saving..." : editingProduct ? "Update Product" : "Create Product"}
                   </button>

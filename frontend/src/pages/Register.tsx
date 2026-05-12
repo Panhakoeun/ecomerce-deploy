@@ -31,11 +31,11 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="max-w-md w-full bg-white p-8 rounded-lg shadow-lg">
+    <div className="min-h-screen flex items-center justify-center px-4 bg-slate-100">
+      <div className="max-w-md w-full surface p-8">
         <div className="text-center mb-6">
-          <h2 className="text-3xl font-bold text-gray-800">Create Account</h2>
-          <p className="text-gray-600 mt-2">Register to start shopping</p>
+          <h2 className="text-3xl font-bold text-slate-900">Create Account</h2>
+          <p className="text-slate-500 mt-2">Register to start shopping</p>
         </div>
         {error && (
           <div className="bg-red-50 text-red-600 p-3 rounded mb-4 border border-red-200">{error}</div>
@@ -47,7 +47,7 @@ export default function Register() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+              className="field w-full px-4 py-3 transition"
               required
               placeholder="John Doe"
             />
@@ -58,7 +58,7 @@ export default function Register() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+              className="field w-full px-4 py-3 transition"
               required
               placeholder="john@example.com"
             />
@@ -69,7 +69,7 @@ export default function Register() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+              className="field w-full px-4 py-3 transition"
               required
               minLength={6}
               placeholder="At least 6 characters"
@@ -78,7 +78,7 @@ export default function Register() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
+            className="w-full primary-action py-3 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? "Creating Account..." : "Create Account"}
           </button>

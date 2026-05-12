@@ -2,27 +2,30 @@ import Order from "../model/Order.js";
 import OrderItem from "../model/OrderItem.js";
 import Product from "../model/Product.js";
 import User from "../model/User.js";
+import sequelize from "../config/sequelize.js";
 
 export const createOrder = async (req, res) => {
+  const transaction = await sequelize.transaction();
+
   try {
     const { products, shippingAddress } = req.body;
-
-    if (!products || products.length === 0) {
-      return res.status(400).json({ message: "No products in order" });
-    }
-
     let totalAmount = 0;
     const orderProducts = [];
 
     for (const item of products) {
-      const product = await Product.findByPk(item.product);
+      const product = await Product.findByPk(item.product, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
       if (!product) {
+        await transaction.rollback();
         return res
           .status(404)
           .json({ message: `Product ${item.product} not found` });
       }
 
       if (product.stock < item.quantity) {
+        await transaction.rollback();
         return res
           .status(400)
           .json({ message: `Insufficient stock for ${product.name}` });
@@ -30,7 +33,7 @@ export const createOrder = async (req, res) => {
 
       // Reduce stock
       product.stock -= item.quantity;
-      await product.save();
+      await product.save({ transaction });
 
       const price = parseFloat(product.price);
       totalAmount += price * item.quantity;
@@ -51,7 +54,7 @@ export const createOrder = async (req, res) => {
       shippingZipCode: shippingAddress?.zipCode || "",
       shippingCountry: shippingAddress?.country || "",
       status: "pending",
-    });
+    }, { transaction });
 
     // Create order items
     for (const item of orderProducts) {
@@ -60,14 +63,17 @@ export const createOrder = async (req, res) => {
         productId: item.productId,
         quantity: item.quantity,
         price: item.price,
-      });
+      }, { transaction });
     }
+
+    await transaction.commit();
 
     res.status(201).json({
       message: "Order created successfully",
       order,
     });
   } catch (error) {
+    await transaction.rollback();
     res.status(500).json({ message: "Server error", error: error.message });
   }
 };
@@ -76,7 +82,14 @@ export const getOrders = async (req, res) => {
   try {
     const orders = await Order.findAll({
       where: { buyerId: req.user.id },
-      attributes: ["id", "totalAmount", "status", "createdAt", "shippingCity", "shippingCountry"],
+      attributes: [
+        "id",
+        "totalAmount",
+        "status",
+        "createdAt",
+        "shippingCity",
+        "shippingCountry",
+      ],
       include: [
         {
           model: Product,
