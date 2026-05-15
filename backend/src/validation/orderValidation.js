@@ -7,23 +7,37 @@ const makeResult = (errors) => ({
     : null,
 });
 
+const validateOrderBasics = (body, errors) => {
+  if (!Array.isArray(body.products) || body.products.length === 0) {
+    errors.push("At least one product is required for an order");
+  } else {
+    body.products.forEach((item, index) => {
+      if (!item.product || !uuidRegex.test(String(item.product))) {
+        errors.push(`Product ID at item ${index + 1} must be a valid UUID`);
+      }
+
+      if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) {
+        errors.push(`Quantity at item ${index + 1} must be at least 1`);
+      }
+    });
+  }
+};
+
+export const paypalOrderSchema = {
+  validate(body) {
+    const errors = [];
+
+    validateOrderBasics(body, errors);
+
+    return makeResult(errors);
+  },
+};
+
 export const createOrderSchema = {
   validate(body) {
     const errors = [];
 
-    if (!Array.isArray(body.products) || body.products.length === 0) {
-      errors.push("At least one product is required for an order");
-    } else {
-      body.products.forEach((item, index) => {
-        if (!item.product || !uuidRegex.test(String(item.product))) {
-          errors.push(`Product ID at item ${index + 1} must be a valid UUID`);
-        }
-
-        if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) {
-          errors.push(`Quantity at item ${index + 1} must be at least 1`);
-        }
-      });
-    }
+    validateOrderBasics(body, errors);
 
     if (!body.shippingAddress) {
       errors.push("Shipping address is required");
@@ -42,9 +56,18 @@ export const createOrderSchema = {
         errors.push("Country is required");
       }
 
-      if (zipCode && !/^\d{5}(-\d{4})?$/.test(String(zipCode).trim())) {
-        errors.push("Zip code must be 5 or 9 digits");
+      if (
+        zipCode &&
+        !/^[a-z0-9][a-z0-9\s-]{2,15}$/i.test(String(zipCode).trim())
+      ) {
+        errors.push("Postal code is invalid");
       }
+    }
+
+    if (!body.paypalOrderId) {
+      errors.push("PayPal order ID is required");
+    } else if (!/^[A-Z0-9-]{8,30}$/i.test(String(body.paypalOrderId))) {
+      errors.push("PayPal order ID is invalid");
     }
 
     return makeResult(errors);

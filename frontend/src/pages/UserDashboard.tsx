@@ -1,5 +1,6 @@
 /* eslint-disable */
 import { useState, useEffect, useCallback } from "react";
+import { PayPalButtons, PayPalScriptProvider } from "@paypal/react-paypal-js";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../utils/api";
 
@@ -35,6 +36,112 @@ interface Order {
   products: OrderProduct[];
 }
 
+interface ShippingAddress {
+  street: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  country: string;
+}
+
+interface PayPalCheckoutButtonsProps {
+  cart: CartItem[];
+  shippingAddress: ShippingAddress;
+  token: string;
+  onSuccess: () => void;
+  validateCheckout: () => boolean;
+}
+
+function PayPalCheckoutButtons({
+  cart,
+  shippingAddress,
+  token,
+  onSuccess,
+  validateCheckout,
+}: PayPalCheckoutButtonsProps) {
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
+
+  const orderPayload = {
+    products: cart.map((i) => ({
+      product: i.product.id,
+      quantity: i.quantity,
+    })),
+  };
+
+  return (
+    <div className="space-y-3">
+      {paymentError && (
+        <p className="text-sm text-red-600">{paymentError}</p>
+      )}
+
+      {paymentLoading && (
+        <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-700">
+          Completing PayPal payment...
+        </div>
+      )}
+
+      <PayPalButtons
+        style={{ layout: "vertical", shape: "rect", label: "paypal" }}
+        disabled={paymentLoading}
+        createOrder={async () => {
+          setPaymentError("");
+          if (!validateCheckout()) {
+            throw new Error("Checkout information is incomplete");
+          }
+
+          const order = await api.post(
+            "/orders/paypal-order",
+            orderPayload,
+            token,
+          );
+          return order.id;
+        }}
+        onApprove={async (data) => {
+          if (!data.orderID) {
+            setPaymentError("PayPal did not return an order ID.");
+            return;
+          }
+
+          setPaymentLoading(true);
+          setPaymentError("");
+
+          try {
+            await api.post(
+              `/orders/paypal-order/${data.orderID}/capture`,
+              {},
+              token,
+            );
+
+            await api.post(
+              "/orders",
+              {
+                ...orderPayload,
+                shippingAddress,
+                paypalOrderId: data.orderID,
+              },
+              token,
+            );
+
+            onSuccess();
+          } catch (e: any) {
+            setPaymentError(e.message || "Unable to complete PayPal payment.");
+          } finally {
+            setPaymentLoading(false);
+          }
+        }}
+        onError={(error) => {
+          console.error(error);
+          setPaymentError("PayPal checkout failed. Please try again.");
+        }}
+        onCancel={() => {
+          setPaymentError("PayPal checkout was cancelled.");
+        }}
+      />
+    </div>
+  );
+}
+
 export default function UserDashboard() {
   const { user, token, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<"shop" | "orders">("shop");
@@ -45,7 +152,11 @@ export default function UserDashboard() {
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(false);
-  const [shippingAddress, setShippingAddress] = useState({
+  const [paypalClientId, setPaypalClientId] = useState("");
+  const [paypalCurrency, setPaypalCurrency] = useState("USD");
+  const [paypalConfigLoading, setPaypalConfigLoading] = useState(false);
+  const [paypalConfigError, setPaypalConfigError] = useState("");
+  const [shippingAddress, setShippingAddress] = useState<ShippingAddress>({
     street: "", city: "", state: "", zipCode: "", country: "",
   });
 
@@ -81,6 +192,35 @@ export default function UserDashboard() {
     if (activeTab === "orders") fetchOrders();
   }, [activeTab, fetchOrders]);
 
+  useEffect(() => {
+    if (!showCart || cart.length === 0 || paypalClientId || paypalConfigLoading || !token) return;
+
+    const fetchPayPalConfig = async () => {
+      setPaypalConfigLoading(true);
+      setPaypalConfigError("");
+
+      try {
+        const config = await api.get("/orders/paypal-config", token);
+
+        if (!config.configured || !config.clientId) {
+          setPaypalConfigError(
+            "PayPal is not configured. Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET to backend/.env, then restart the backend.",
+          );
+          return;
+        }
+
+        setPaypalClientId(config.clientId);
+        setPaypalCurrency(config.currency || "USD");
+      } catch (e: any) {
+        setPaypalConfigError(e.message || "Unable to load PayPal settings.");
+      } finally {
+        setPaypalConfigLoading(false);
+      }
+    };
+
+    fetchPayPalConfig();
+  }, [cart.length, paypalClientId, paypalConfigLoading, showCart, token]);
+
   const addToCart = (product: Product) => {
     if (product.stock <= 0) return;
 
@@ -108,24 +248,20 @@ export default function UserDashboard() {
       ),
     );
 
-  const placeOrder = async () => {
-    if (cart.length === 0) { alert("Your cart is empty"); return; }
+  const validateCheckout = () => {
+    if (cart.length === 0) { alert("Your cart is empty"); return false; }
     if (!shippingAddress.street || !shippingAddress.city || !shippingAddress.country) {
-      alert("Please fill in street, city, and country"); return;
+      alert("Please fill in street, city, and country"); return false;
     }
-    try {
-      await api.post("/orders", {
-        products: cart.map((i) => ({ product: i.product.id, quantity: i.quantity })),
-        shippingAddress,
-      }, token!);
-      setCart([]);
-      setShowCart(false);
-      setShippingAddress({ street: "", city: "", state: "", zipCode: "", country: "" });
-      alert("✅ Order placed successfully!");
-      fetchProducts();
-    } catch (e: any) {
-      alert(e.message || "Failed to place order");
-    }
+    return true;
+  };
+
+  const finishPaidOrder = () => {
+    setCart([]);
+    setShowCart(false);
+    setShippingAddress({ street: "", city: "", state: "", zipCode: "", country: "" });
+    alert("Payment successful. Order placed!");
+    fetchProducts();
   };
 
   const totalAmount = cart.reduce((s, i) => s + Number(i.product.price) * i.quantity, 0);
@@ -408,9 +544,34 @@ export default function UserDashboard() {
                     </div>
                   </div>
 
-                  <button onClick={placeOrder} className="w-full bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 transition font-semibold text-lg">
-                    Place Order — ${totalAmount.toFixed(2)}
-                  </button>
+                  {paypalConfigLoading ? (
+                    <button
+                      disabled
+                      className="w-full bg-slate-300 text-white py-3 rounded-lg font-semibold text-lg cursor-not-allowed"
+                    >
+                      Loading PayPal...
+                    </button>
+                  ) : paypalClientId ? (
+                    <PayPalScriptProvider
+                      options={{
+                        clientId: paypalClientId,
+                        currency: paypalCurrency,
+                        intent: "capture",
+                      }}
+                    >
+                      <PayPalCheckoutButtons
+                        cart={cart}
+                        shippingAddress={shippingAddress}
+                        token={token!}
+                        onSuccess={finishPaidOrder}
+                        validateCheckout={validateCheckout}
+                      />
+                    </PayPalScriptProvider>
+                  ) : (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                      {paypalConfigError || "PayPal is not ready yet. Close and reopen the cart, or restart the backend after adding PayPal keys."}
+                    </div>
+                  )}
                 </>
               )}
             </div>
